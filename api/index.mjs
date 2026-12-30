@@ -67387,16 +67387,39 @@ function originalUrl(req) {
   }
   return basis;
 }
+function safeDetail(err) {
+  const raw = String(err?.message || err);
+  return raw.replace(/postgres(ql)?:\/\/[^\s"']+/gi, "postgresql://<redacted>").replace(/password=[^\s&"']+/gi, "password=<redacted>").slice(0, 400);
+}
 async function handler(req, res) {
+  const path = originalUrl(req);
   try {
     const app = await getApp();
     await app.ready();
-    req.url = originalUrl(req);
+    req.url = path;
     app.server.emit("request", req, res);
   } catch (err) {
+    const detail = safeDetail(err);
+    if (path.startsWith("/api/health") && process.env.PENDA_HEALTH_DIAG !== "false") {
+      res.statusCode = 200;
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          ok: false,
+          service: "penda-api",
+          code: "INIT_FAILED",
+          error: "Server initialisation failed",
+          detail,
+          has_database_url: Boolean(process.env.DATABASE_URL),
+          has_supabase_url: Boolean(process.env.SUPABASE_URL),
+          node: process.version
+        })
+      );
+      return;
+    }
     res.statusCode = 500;
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ error: "Server initialisation failed", code: "INIT_FAILED", detail: String(err?.message || err) }));
+    res.end(JSON.stringify({ error: "Server initialisation failed", code: "INIT_FAILED", detail }));
   }
 }
 export {
