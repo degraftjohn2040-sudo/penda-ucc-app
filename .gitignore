@@ -12,7 +12,6 @@ coverage/
 playwright-report/
 test-results/
 uploads/
-api/index.mjs
 api/index.js.map
 server/uploads/
 vercel.json.bak
