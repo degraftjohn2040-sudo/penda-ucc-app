@@ -5,7 +5,7 @@
  * serverless runtime only ever uses Postgres (DATABASE_URL).
  */
 import { build } from 'esbuild';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -53,5 +53,4 @@ await build({
   }],
 });
 
-writeFileSync(resolve(outDir, 'index.js'), "export { default } from './index.mjs';\n");
 console.log('Vercel function built → api/index.mjs');
