@@ -1,0 +1,12 @@
+{
+  "name": "PENDA — UCC Student Hostel Finder",
+  "short_name": "PENDA",
+  "description": "Find • Book • Stay. Student hostel finder for the University of Cape Coast.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F8F8",
+  "theme_color": "#0A2540",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

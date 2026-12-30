@@ -1,0 +1,22 @@
+{
+  "name": "penda-ucc-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PENDA \u2014 UCC Student Hostel Finder (Find \u2022 Book \u2022 Stay)",
+  "scripts": {
+    "install:all": "npm install && cd server && npm install && cd ../web && npm install",
+    "seed": "cd server && npm run seed",
+    "dev:api": "cd server && npm run dev",
+    "dev:web": "cd web && npm run dev",
+    "test": "cd server && npm test",
+    "test:pg": "cd server && npm run test:pg",
+    "test:all": "cd server && npm run test:all",
+    "typecheck": "cd server && npm run typecheck && cd ../web && npm run typecheck",
+    "build": "cd web && npm run build",
+    "build:vercel": "cd web && npm run build && cd .. && node server/scripts/build-vercel.mjs",
+    "verify:bundle": "node server/scripts/build-vercel.mjs && node server/scripts/verify-vercel-bundle.mjs",
+    "verify:live": "node scripts/live-journey.mjs",
+    "db:pg:migrate": "cd server && npx tsx src/migrations/run.ts"
+  },
+  "license": "MIT"
+}

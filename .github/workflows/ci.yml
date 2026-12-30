@@ -1,0 +1,57 @@
+name: PENDA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Typecheck · Tests (SQLite + Postgres) · Builds · Bundle check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            web/package-lock.json
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci --no-audit --no-fund
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck server
+        working-directory: server
+        run: npx tsc --noEmit
+
+      - name: Typecheck web
+        working-directory: web
+        run: npx tsc --noEmit
+
+      - name: Unit + integration tests (SQLite)
+        working-directory: server
+        run: npx vitest run
+
+      - name: Same suite against PostgreSQL (PGlite)
+        working-directory: server
+        run: PENDA_TEST_DIALECT=postgres npx vitest run
+
+      - name: Build web PWA
+        working-directory: web
+        run: npm run build
+
+      - name: Build serverless function bundle
+        run: node server/scripts/build-vercel.mjs
+
+      - name: Verify serverless bundle against real Postgres wire protocol
+        run: node server/scripts/verify-vercel-bundle.mjs
