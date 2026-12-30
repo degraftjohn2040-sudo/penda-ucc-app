@@ -1,6 +1,10 @@
 name: Production smoke
 
 on:
+  push:
+    paths:
+      - '.github/workflows/smoke.yml'
+      - 'scripts/smoke-trigger.txt'
   workflow_dispatch:
     inputs:
       base_url:
@@ -18,8 +22,8 @@ jobs:
     steps:
       - name: Probe endpoint
         env:
-          BASE: ${{ inputs.base_url }}
-          PATHP: ${{ inputs.path }}
+          BASE: ${{ inputs.base_url || 'https://ucc-penda-app.vercel.app' }}
+          PATHP: ${{ inputs.path || '/api/health' }}
         run: |
           set +e
           echo "GET ${BASE}${PATHP}"
