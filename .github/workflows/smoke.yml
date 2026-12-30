@@ -1,0 +1,34 @@
+name: Production smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Base URL to probe
+        required: false
+        default: https://ucc-penda-app.vercel.app
+      path:
+        description: Path to probe
+        required: false
+        default: /api/health
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe endpoint
+        env:
+          BASE: ${{ inputs.base_url }}
+          PATHP: ${{ inputs.path }}
+        run: |
+          set +e
+          echo "GET ${BASE}${PATHP}"
+          curl -sS -m 30 -D /tmp/headers.txt -o /tmp/body.txt -w '\nHTTP_STATUS=%{http_code}\n' "${BASE}${PATHP}"
+          code=$?
+          echo "curl_exit=$code"
+          echo "----- response headers -----"
+          cat /tmp/headers.txt
+          echo "----- response body -----"
+          head -c 4000 /tmp/body.txt
+          echo
+          echo "----- end -----"
