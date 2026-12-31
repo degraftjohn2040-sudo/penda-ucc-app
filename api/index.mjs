@@ -64032,6 +64032,11 @@ function handleError(reply, err) {
   if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
     return fail(reply, 409, "CONFLICT", "A record with these details already exists.");
   }
+  const status = err?.statusCode;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    const message2 = err instanceof Error && err.message ? err.message : "Bad request";
+    return fail(reply, status, err?.code ? String(err.code) : "BAD_REQUEST", message2);
+  }
   const message = err instanceof Error ? err.message : "Unexpected error";
   console.error("[penda] unhandled error:", err);
   return fail(reply, 500, "INTERNAL_ERROR", process.env.NODE_ENV === "production" ? "Something went wrong." : message);

@@ -26,6 +26,14 @@ export function handleError(reply: FastifyReply, err: unknown) {
   if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
     return fail(reply, 409, 'CONFLICT', 'A record with these details already exists.');
   }
+  // Framework errors (bad JSON body, payload too large, unsupported media
+  // type, rate limiting…) carry their own 4xx status — preserve it instead of
+  // masking a client mistake as a 500.
+  const status = (err as any)?.statusCode;
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    const message = err instanceof Error && err.message ? err.message : 'Bad request';
+    return fail(reply, status, (err as any)?.code ? String((err as any).code) : 'BAD_REQUEST', message);
+  }
   const message = err instanceof Error ? err.message : 'Unexpected error';
   console.error('[penda] unhandled error:', err);
   return fail(reply, 500, 'INTERNAL_ERROR', process.env.NODE_ENV === 'production' ? 'Something went wrong.' : message);

@@ -20,7 +20,6 @@ jobs:
           set +e
           body=$(curl -sS -m 60 -X POST "https://ucc-penda-app.vercel.app/api/ops/seed" \
             -H "x-penda-provision-key: penda-provision-7f3a9c2e41b8d6f0a5c7e9b2d4f6a8c0" \
-            -H "content-type: application/json" \
             -w '\nHTTP_STATUS=%{http_code}')
           status=$(curl -sS -m 60 "https://ucc-penda-app.vercel.app/api/ops/status")
           report=$(printf '%s\n\n---STATUS---\n%s' "$body" "$status")
@@ -30,6 +29,6 @@ jobs:
             -H "Content-Type: application/json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues" -d @/tmp/issue.json | head -c 300
           echo
-# retry 1798732389
-# retry 1798732516
-# retry 1798732615
+# last run: 1798732389
+# last run: 1798732516
+# last run: 1798732615
