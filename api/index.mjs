@@ -67266,7 +67266,11 @@ async function opsRoutes(app) {
       return fail(reply, 401, "INVALID_PROVISION_KEY", "Invalid provisioning key.");
     }
     await driver();
-    await seed();
+    try {
+      await seed();
+    } catch (err) {
+      return fail(reply, 500, "SEED_FAILED", String(err?.message || err).slice(0, 500));
+    }
     await refreshSettingsCache();
     return ok(reply, {
       ok: true,

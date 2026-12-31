@@ -28,7 +28,14 @@ export async function opsRoutes(app: FastifyInstance) {
       return fail(reply, 401, 'INVALID_PROVISION_KEY', 'Invalid provisioning key.');
     }
     await driver();
-    await seed();
+    try {
+      await seed();
+    } catch (err: any) {
+      // Surface the cause to the operator running the provision request (the
+      // route is key-protected, and a failed seed leaves no other trace in
+      // the serverless runtime).
+      return fail(reply, 500, 'SEED_FAILED', String(err?.message || err).slice(0, 500));
+    }
     await refreshSettingsCache();
     return ok(reply, {
       ok: true,
