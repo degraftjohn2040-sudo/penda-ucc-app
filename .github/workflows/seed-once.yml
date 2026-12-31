@@ -1,0 +1,21 @@
+name: One-off production seed
+
+on:
+  push:
+    paths:
+      - '.github/workflows/seed-once.yml'
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Seed pilot data
+        run: |
+          set +e
+          curl -sS -m 60 -X POST "https://ucc-penda-app.vercel.app/api/ops/seed" \
+            -H "x-penda-provision-key: penda-provision-7f3a9c2e41b8d6f0a5c7e9b2d4f6a8c0" \
+            -H "content-type: application/json" \
+            -w '\nHTTP_STATUS=%{http_code}\n'
+          echo "---- status ----"
+          curl -sS -m 60 "https://ucc-penda-app.vercel.app/api/ops/status"
+          echo
