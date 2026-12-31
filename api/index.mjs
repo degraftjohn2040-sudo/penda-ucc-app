@@ -59640,13 +59640,20 @@ async function driver() {
   return _init;
 }
 async function init() {
+  let d;
   if (process.env.DATABASE_URL) {
-    _driver = await createPostgresDriver(process.env.DATABASE_URL, {
+    d = await createPostgresDriver(process.env.DATABASE_URL, {
       ssl: process.env.PENDA_PG_NO_SSL === "true" ? false : true,
       max: Number(process.env.PENDA_PG_POOL_MAX || 5)
     });
-    if (process.env.PENDA_AUTO_MIGRATE === "true") await ensureSchemaPostgres(_driver);
-    await seedBaseline(_driver);
+    try {
+      if (process.env.PENDA_AUTO_MIGRATE === "true") await ensureSchemaPostgres(d);
+      await seedBaseline(d);
+    } catch (err) {
+      await d.close().catch(() => {
+      });
+      throw err;
+    }
   } else {
     if (process.env.VERCEL) {
       throw new Error("DATABASE_URL is not configured. Set DATABASE_URL to the Supabase Postgres connection string for this deployment.");
@@ -59657,11 +59664,12 @@ async function init() {
     ]);
     const { SqliteDriver: SqliteDriver2 } = sqliteMod;
     const { loadSqliteSchema: loadSqliteSchema3 } = dialectMod;
-    _driver = new SqliteDriver2(DB_PATH);
-    await _driver.exec(loadSqliteSchema3());
-    await seedBaseline(_driver);
+    d = new SqliteDriver2(DB_PATH);
+    await d.exec(loadSqliteSchema3());
+    await seedBaseline(d);
   }
-  return _driver;
+  _driver = d;
+  return d;
 }
 async function ensureSchemaPostgres(d) {
   const { schemaToPg: schemaToPg2, loadSqliteSchema: loadSqliteSchema3 } = await Promise.resolve().then(() => (init_pgdialect(), pgdialect_exports));

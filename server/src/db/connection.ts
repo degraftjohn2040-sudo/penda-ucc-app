@@ -48,16 +48,27 @@ export async function driver(): Promise<BaseDriver> {
 }
 
 async function init(): Promise<BaseDriver> {
+  // Build and fully prepare the driver in a local first, then publish it to
+  // _driver only once seeding has succeeded. Publishing earlier would let a
+  // failed seed leave a half-initialised driver behind, and every later
+  // request would short-circuit on `if (_driver) return _driver` and never
+  // re-run the baseline seed.
+  let d: BaseDriver;
   if (process.env.DATABASE_URL) {
-    _driver = await createPostgresDriver(process.env.DATABASE_URL, {
+    d = await createPostgresDriver(process.env.DATABASE_URL, {
       ssl: process.env.PENDA_PG_NO_SSL === 'true' ? false : true,
       max: Number(process.env.PENDA_PG_POOL_MAX || 5),
     });
-    // In production the schema is applied by the migration files in src/migrations
-    // (applied once via the Supabase migration runner). Auto-migration stays
-    // opt-in so a serverless cold start never issues 37 DDL statements.
-    if (process.env.PENDA_AUTO_MIGRATE === 'true') await ensureSchemaPostgres(_driver);
-    await seedBaseline(_driver);
+    try {
+      // In production the schema is applied by the migration files in src/migrations
+      // (applied once via the Supabase migration runner). Auto-migration stays
+      // opt-in so a serverless cold start never issues 37 DDL statements.
+      if (process.env.PENDA_AUTO_MIGRATE === 'true') await ensureSchemaPostgres(d);
+      await seedBaseline(d);
+    } catch (err) {
+      await d.close().catch(() => {});
+      throw err;
+    }
   } else {
     if (process.env.VERCEL) {
       throw new Error('DATABASE_URL is not configured. Set DATABASE_URL to the Supabase Postgres connection string for this deployment.');
@@ -70,11 +81,12 @@ async function init(): Promise<BaseDriver> {
     ]);
     const { SqliteDriver } = sqliteMod as typeof import('./sqlite.js');
     const { loadSqliteSchema } = dialectMod as typeof import('./pgdialect.js');
-    _driver = new SqliteDriver(DB_PATH);
-    await _driver.exec(loadSqliteSchema());
-    await seedBaseline(_driver);
+    d = new SqliteDriver(DB_PATH);
+    await d.exec(loadSqliteSchema());
+    await seedBaseline(d);
   }
-  return _driver;
+  _driver = d;
+  return d;
 }
 
 /** Install the PostgreSQL schema derived from schema.sql (idempotent). */
