@@ -247,7 +247,7 @@ export async function seed() {
       const bed = await get<any>(`SELECT * FROM beds WHERE hostel_id = ? AND status = 'available' LIMIT 1`, firstHostel.id);
       const room = bed ? await get<any>('SELECT * FROM rooms WHERE id = ?', bed.room_id) : null;
       if (bed && room) {
-        await insert(`UPDATE beds SET status = 'reserved' WHERE id = ?`, bed.id);
+        await run(`UPDATE beds SET status = 'reserved' WHERE id = ?`, bed.id);
         const ref = 'PENDA-BKG-DEMO01';
         const bookingId = await insert(
           `INSERT INTO bookings (reference, hostel_id, room_id, room_type_id, bed_id, booking_type, status,
