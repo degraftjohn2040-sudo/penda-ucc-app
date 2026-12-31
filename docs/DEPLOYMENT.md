@@ -10,7 +10,7 @@ This document covers how the pilot is deployed and operated.
 |---|---|---|
 | Web app (PWA) | Vercel — `web/` → `web/dist` | React + Vite, installable |
 | API | Vercel serverless function — `api/index.mjs` (built from `server/src/vercel.ts`) | Fastify mounted into one function; all `/api/*` rewritten to it |
-| Database | Supabase Postgres (`penda-ucc`, eu-west-1) | Migrations in `server/src/migrations/0001…0006` |
+| Database | Supabase Postgres (`penda-ucc`, eu-west-1) | Migrations in `server/src/migrations/0001…0007` |
 | Object storage | Supabase Storage — `hostel-photos` (public), `identity-docs` + `payment-proofs` (private) | Used automatically when `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` are set |
 | Identity bridge | Supabase Auth (GoTrue) | Optional; PENDA roles stay in `users` |
 | Mobile shell | Capacitor 9 project in `mobile/` wrapping the built PWA | See section 6 |
@@ -30,7 +30,7 @@ for **production** (and preview if desired):
 
 | Key | Value | Required | Notes |
 |---|---|---|---|
-| `DATABASE_URL` | `postgresql://penda_app:<password>@aws-1-eu-west-1.pooler.supabase.com:6543/postgres` (the **transaction pooler**, port 6543) | **yes** | Least-privilege `penda_app` role (migration 0006). Ask the project owner for the password. The pooler host may differ by region — check Supabase → Connect → Transaction pooler. |
+| `DATABASE_URL` | `postgresql://penda_app.<project-ref>:<password>@aws-1-eu-west-1.pooler.supabase.com:6543/postgres` (the **transaction pooler**, port 6543) | **yes** | Least-privilege `penda_app` role (migrations 0006/0007) with `BYPASSRLS`. The pooler host prefix (`aws-0-` vs `aws-1-`) is project-specific — the wrong one fails with `tenant/user … not found`; check Supabase → Connect → Transaction pooler. Do **not** append `?sslmode=require`: `pg-connection-string` v2 treats `require` as `verify-full` and rejects the pooler certificate chain (`self-signed certificate in certificate chain`). The driver strips any `ssl*` query params and passes TLS settings explicitly (still encrypted, chain not pinned — same mode as Supabase's own snippets). |
 | `PENDA_PG_NO_SSL` | `false` | no | Leave unset; TLS is used to Supabase by default (`sslmode` through the pooler). |
 | `PENDA_PG_POOL_MAX` | `3` | no | Small per-lambda pool (serverless). |
 | `SUPABASE_URL` | `https://zfmovxwtyafamcwlgjvw.supabase.co` | recommended | Enables Storage + Supabase Auth bridge. |
@@ -38,16 +38,20 @@ for **production** (and preview if desired):
 | `SUPABASE_SERVICE_ROLE_KEY` | service_role key | recommended | Server-side only (Storage uploads, Auth admin). **Never** in `web/`. |
 | `SUPABASE_PUBLIC_BUCKET` | `hostel-photos` | no | Default matches the provisioned bucket. |
 | `SUPABASE_PRIVATE_BUCKET` | `identity-docs` | no | Default matches the provisioned bucket. |
-| `PENDA_PROVISION_KEY` | a long random string | **once** | Enables `POST /api/ops/seed` (single-use provisioning of pilot data over HTTPS). Remove it after seeding for production hardening. |
+| `PENDA_PROVISION_KEY` | a long random string | **once** | Enables `POST /api/ops/seed` (single-use provisioning of pilot data over HTTPS). **Removed after seeding** — the route then returns 404. Send the POST **without** a `content-type: application/json` header (an empty JSON body is rejected as 400). |
 | `PAYSTACK_SECRET_KEY` / `PAYSTACK_CALLBACK_URL` | Paystack secret | no | Fee collection only. Without it `payment_provider` stays `simulated`. |
 | `AI_PROVIDER`-related: `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` | — | no | Only when `ai_provider` setting is `openai-compatible`. |
 
-> **Note on `DATABASE_URL` and the sandbox:** this repository's agent environment
-> has no outbound network to `*.supabase.co`, so the deploy URL only becomes live
-> after `DATABASE_URL` is set on Vercel. The bundle has been verified end-to-end
-> against a real PostgreSQL wire protocol locally (`server/scripts/verify-vercel-bundle.mjs`,
-> PGlite socket server) — 12/12 checks — so the code path is proven; what remains
-> is supplying the connection string to the Vercel project.
+> **Verified live (2026-12-31):** `GET https://ucc-penda-app.vercel.app/api/health`
+> returns `{"ok":true,"dialect":"postgres"}`, `GET /api/ops/status` reports
+> `storage_mode:"supabase"`, `supabase_auth:true`, `seeded:true` and the home page
+> lists 5 live hostels. If health ever fails, it now answers **200** with
+> `{ok:false, code:"INIT_FAILED", detail:"<redacted cause>"}` so the cause is
+> readable without log access (set `PENDA_HEALTH_DIAG=false` to disable).
+>
+> The bundle is also verified end-to-end against a real PostgreSQL wire protocol
+> locally (`server/scripts/verify-vercel-bundle.mjs`, PGlite socket server) —
+> 12/12 checks.
 
 ---
 
@@ -61,9 +65,14 @@ for **production** (and preview if desired):
 | `0004_rls_hardening.sql` | Enables RLS on every table, revokes `anon`/`authenticated` grants, clears prototype policies | ✓ |
 | `0005_penda_public_views.sql` | Grants `SELECT` on safe views `public_listings`, `public_media`, `public_room_types`, `public_beds`, `public_listing_facilities` to `anon` | ✓ |
 | `0006_penda_app_role.sql` | Creates least-privilege `penda_app` role + grants | ✓ |
+| `0007_penda_app_rls_bypass.sql` | `ALTER ROLE penda_app BYPASSRLS` + re-grants | ✓ (via `penda_app_bypass_rls` migration) |
 
 Current Supabase state (verified via the Supabase connector):
 - 38 base tables, 5 views, **RLS enabled on all 38**, 0 policies.
+- **RLS and the API role:** with no policies, a non-owner role reads zero rows.
+  `penda_app` therefore holds `BYPASSRLS` (migration 0007) — authorisation is
+  enforced in the API layer. Without it the API boots fine but every count
+  reads `0` and the baseline seed looks like it was skipped.
 - `anon` can SELECT **only** the 5 filtered views; raw table access is revoked.
   In particular `users`, `sessions`, `payment_accounts`, `unlock_entitlements`,
   `service_fee_payments`, `bookings` and the exact coordinates/contacts on
@@ -78,7 +87,7 @@ with `DATABASE_URL` set, or paste the files into the Supabase SQL editor.
 
 1. **Code** — push `main` (or merge the working branch). Vercel's Git integration
    builds on push using `vercel.json`:
-   - `installCommand`: `npm install && cd web && npm install`
+   - `installCommand`: `npm install && cd web && npm install && cd ../server && npm install`
    - `buildCommand`: `cd web && npm run build && cd .. && node server/scripts/build-vercel.mjs`
    - `outputDirectory`: `web/dist`
    - `rewrites`: `/api/(.*)` → `/api/index.mjs`; everything else → `/index.html`
@@ -89,8 +98,11 @@ with `DATABASE_URL` set, or paste the files into the Supabase SQL editor.
    curl -X POST https://ucc-penda-app.vercel.app/api/ops/seed \
         -H "x-penda-provision-key: $PENDA_PROVISION_KEY"
    ```
-   The response reports counts (`users: 12, hostels: 5, beds: ~70, settings: 23`).
-   Seed is idempotent — it skips if `0240000001` exists.
+   The response reports counts (`{"ok":true,"dialect":"postgres","users":10,"hostels":6,"beds":39,"settings":23}`).
+   Seed is idempotent — it skips if `0240000001` exists. A failure comes back as
+   `{code:"SEED_FAILED", error:"<cause>"}` (the route is key-protected).
+   Do not send `content-type: application/json` with an empty body — Fastify
+   rejects it with 400 before the route runs.
 5. **Verify** — `node scripts/live-journey.mjs` with `PENDA_API_URL=https://ucc-penda-app.vercel.app`
    (52 checks), and `GET /api/ops/status`.
 6. **Harden** — remove `PENDA_PROVISION_KEY` from Vercel after seeding.
