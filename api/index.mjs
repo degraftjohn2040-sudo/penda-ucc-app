@@ -59502,8 +59502,12 @@ var init_esm = __esm({
 async function createPostgresDriver(connectionString, opts = {}) {
   const pg2 = await Promise.resolve().then(() => (init_esm(), esm_exports));
   const Pool2 = pg2.default?.Pool ?? pg2.Pool;
+  const url = new URL(connectionString);
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^ssl/i.test(key)) url.searchParams.delete(key);
+  }
   const pool = new Pool2({
-    connectionString,
+    connectionString: url.toString(),
     ssl: opts.ssl === false ? false : { rejectUnauthorized: false },
     max: opts.max ?? 5,
     idleTimeoutMillis: 1e4,

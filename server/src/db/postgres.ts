@@ -58,12 +58,26 @@ export class PostgresDriver extends BaseDriver {
 
 import { translatePg } from './pgdialect.js';
 
-/** Build a PostgresDriver from a connection string (Supabase pooler / direct). */
+/**
+ * Build a PostgresDriver from a connection string (Supabase pooler / direct).
+ *
+ * SSL note: pg parses `?sslmode=require` from the connection string into an
+ * `ssl` object that wins over any sibling option, and in pg-connection-string
+ * v2 "require" behaves like verify-full — which rejects the Supabase pooler's
+ * certificate chain ("self-signed certificate in certificate chain"). We
+ * therefore strip the sslmode/ssl params before parsing and pass an explicit
+ * `ssl` option instead. Certificates are still encrypted in transit; the chain
+ * is simply not pinned (Supabase's own connection snippets use the same mode).
+ */
 export async function createPostgresDriver(connectionString: string, opts: { ssl?: boolean; max?: number } = {}): Promise<PostgresDriver> {
   const pg = await import('pg');
   const Pool = (pg as any).default?.Pool ?? (pg as any).Pool;
+  const url = new URL(connectionString);
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^ssl/i.test(key)) url.searchParams.delete(key);
+  }
   const pool = new Pool({
-    connectionString,
+    connectionString: url.toString(),
     ssl: opts.ssl === false ? false : { rejectUnauthorized: false },
     max: opts.max ?? 5,
     idleTimeoutMillis: 10_000,
